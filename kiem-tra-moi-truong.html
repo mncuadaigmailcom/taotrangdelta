@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kiểm tra môi trường chạy — vì sao code chạy / không chạy</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f1115; color: #e6e9ef; font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; padding: 18px; line-height: 1.55; }
+  h1 { font-size: 1.15rem; margin-bottom: 4px; }
+  .sub { color: #8b96a5; font-size: .82rem; margin-bottom: 16px; }
+  .grid { display: grid; gap: 10px; }
+  .card { background: #161a21; border: 1px solid #232a35; border-radius: 10px; padding: 12px 14px; }
+  .card h2 { font-size: .85rem; letter-spacing: .3px; color: #9fb4cc; margin-bottom: 8px; text-transform: uppercase; }
+  .row { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font-size: .84rem; border-bottom: 1px dashed #1e242e; }
+  .row:last-child { border-bottom: none; }
+  .k { color: #8695a8; flex: 0 0 auto; min-width: 168px; }
+  .v { word-break: break-word; font-family: ui-monospace, Consolas, monospace; font-size: .8rem; }
+  .ok { color: #4ade80; }
+  .bad { color: #f87171; }
+  .warn { color: #fbbf24; }
+  .muted { color: #6b7686; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: .68rem; font-weight: 700; margin-left: 6px; vertical-align: middle; }
+  .pill.ok { background: #052e1a; color: #4ade80; }
+  .pill.bad { background: #3b0d0d; color: #f87171; }
+  .pill.warn { background: #3a2a05; color: #fbbf24; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  button { background: #1e2732; color: #e6e9ef; border: 1px solid #33404f; border-radius: 8px; padding: 9px 14px; font-weight: 700; font-size: .8rem; cursor: pointer; }
+  button:hover { background: #27323f; }
+  button.primary { background: #0b6b3a; border-color: #128a4c; }
+  #verdict { background: #101a24; border: 1px solid #1d4ed8; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  #verdict h2 { font-size: .95rem; margin-bottom: 8px; color: #7dd3fc; }
+  #verdict ul { margin-left: 18px; font-size: .84rem; }
+  #verdict li { margin: 4px 0; }
+  textarea { width: 100%; min-height: 150px; background: #0b0e13; color: #cbd5e1; border: 1px solid #232a35; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: .75rem; }
+  code { background: #1b2330; padding: 1px 5px; border-radius: 4px; font-size: .78rem; color: #93c5fd; }
+  .note { color: #8b96a5; font-size: .78rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<h1>🔍 Kiểm tra môi trường chạy</h1>
+<div class="sub">Mở tệp này ở <b>từng nơi</b> (máy bạn bằng <code>file://</code>, onecompiler.com, hosting thật…) rồi so sánh. Tính năng nào ghi <span class="bad">✖</span> ở đây thì tính năng đó của Code Space cũng sẽ hỏng ở đó.</div>
+
+<div id="verdict"><h2>⏳ Đang kiểm tra…</h2></div>
+
+<div class="actions">
+  <button class="primary" onclick="testClipboard()">📋 Thử quyền Clipboard</button>
+  <button onclick="testPopup()">↗ Thử window.open()</button>
+  <button onclick="testDownload()">💾 Thử tải tệp</button>
+  <button onclick="testNetwork()">🌐 Thử mạng / CORS</button>
+  <button onclick="copyReport()">📄 Sao chép báo cáo</button>
+</div>
+
+<div class="grid">
+  <div class="card"><h2>1. Môi trường trang</h2><div id="env"></div></div>
+  <div class="card"><h2>2. Lưu trữ (localStorage / IndexedDB)</h2><div id="storage"></div></div>
+  <div class="card"><h2>3. Quyền &amp; API cần "secure context"</h2><div id="secure"></div></div>
+  <div class="card"><h2>4. iframe / same-origin (dùng cho khung xem kết quả)</h2><div id="frames"></div></div>
+  <div class="card"><h2>5. Mạng &amp; CORS (dùng cho AI, GitHub, proxy)</h2><div id="net"><div class="row"><span class="k">fetch</span><span class="v muted">bấm "Thử mạng / CORS"</span></div></div></div>
+  <div class="card"><h2>6. Tải tệp / popup / worker</h2><div id="misc"></div></div>
+  <div class="card"><h2>7. Báo cáo thô</h2><textarea id="report" readonly placeholder="Bấm Sao chép báo cáo để lấy toàn bộ kết quả…"></textarea></div>
+</div>
+
+<script>
+"use strict";
+var R = [];   // dòng báo cáo
+function log(k, v) { R.push(k + ': ' + v); }
+
+function row(containerId, key, value, status, note) {
+  var box = document.getElementById(containerId);
+  if (!box) return;
+  var d = document.createElement('div');
+  d.className = 'row';
+  var k = document.createElement('span'); k.className = 'k'; k.textContent = key;
+  var v = document.createElement('span'); v.className = 'v';
+  var mark = status === 'ok' ? '✔ ' : status === 'bad' ? '✖ ' : status === 'warn' ? '⚠ ' : '';
+  v.textContent = mark + String(value);
+  v.className = 'v ' + (status === 'ok' ? 'ok' : status === 'bad' ? 'bad' : status === 'warn' ? 'warn' : 'muted');
+  d.appendChild(k); d.appendChild(v);
+  if (note) {
+    var n = document.createElement('span');
+    n.className = 'muted'; n.style.fontSize = '.74rem'; n.style.marginLeft = '6px';
+    n.textContent = '— ' + note;
+    d.appendChild(n);
+  }
+  box.appendChild(d);
+  log(key, String(value) + (note ? ' (' + note + ')' : ''));
+}
+
+/* ---------- 1. Môi trường ---------- */
+(function env() {
+  var proto = location.protocol;
+  var isFile = proto === 'file:';
+  var embedded = false;
+  try { embedded = window.top !== window.self; } catch (e) { embedded = true; }
+
+  row('env', 'URL', location.href.length > 90 ? location.href.slice(0, 90) + '…' : location.href, 'muted');
+  row('env', 'Giao thức', proto + (isFile ? '  (mở trực tiếp từ ổ đĩa)' : ''), isFile ? 'bad' : 'ok',
+      isFile ? 'origin = "null" → nhiều API bị chặn' : '');
+  row('env', 'Origin', location.origin, location.origin === 'null' ? 'bad' : 'ok');
+  row('env', 'isSecureContext', String(window.isSecureContext), window.isSecureContext ? 'ok' : 'bad',
+      window.isSecureContext ? '' : 'clipboard, crypto, service worker sẽ không dùng được');
+  row('env', 'Nằm trong iframe?', embedded ? 'CÓ' : 'KHÔNG', embedded ? 'warn' : 'ok', embedded ? 'popup/tải tệp có thể bị chặn' : '');
+  row('env', 'Bảng mã trình duyệt', document.characterSet, document.characterSet === 'UTF-8' ? 'ok' : 'warn');
+  row('env', 'Tiếng Việt đọc đúng?', 'Tiếng Việt — Đặng Hữu Phước', 'muted', 'nếu bạn thấy dấu ? hoặc Ã thì sai encoding');
+  row('env', 'Trình duyệt', navigator.userAgent, 'muted');
+  row('env', 'Ngôn ngữ / nền tảng', (navigator.language || '?') + ' / ' + (navigator.platform || '?'), 'muted');
+})();
+
+/* ---------- 2. Lưu trữ ---------- */
+(function storage() {
+  var ok = false, err = '';
+  try {
+    localStorage.setItem('__probe__', '1');
+    ok = localStorage.getItem('__probe__') === '1';
+    localStorage.removeItem('__probe__');
+  } catch (e) { err = e.name + ': ' + e.message; }
+  row('storage', 'localStorage', ok ? 'GHI/ĐỌC ĐƯỢC' : 'BỊ CHẶN', ok ? 'ok' : 'bad',
+      ok ? '' : 'lưu dự án, API key, cài đặt sẽ mất — và app có thể dừng ngay khi khởi động');
+  if (err) row('storage', '  lỗi', err, 'bad');
+
+  var used = 0;
+  if (ok) { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); used += (k.length + (localStorage.getItem(k) || '').length) * 2; } }
+  row('storage', 'Dung lượng đã dùng', ok ? (Math.round(used / 1024)) + ' KB / ~5120 KB' : '—', ok ? 'muted' : 'bad');
+
+  var idb = false;
+  try { idb = !!window.indexedDB; } catch (e) {}
+  row('storage', 'IndexedDB', idb ? 'có' : 'không', idb ? 'ok' : 'warn');
+
+  var sw = false;
+  try { sw = 'serviceWorker' in navigator; } catch (e) {}
+  row('storage', 'Service Worker', sw ? 'có' : 'không', sw && window.isSecureContext ? 'ok' : 'bad',
+      sw && window.isSecureContext ? '' : 'PWA offline không hoạt động');
+})();
+
+/* ---------- 3. Secure-context APIs ---------- */
+(function secure() {
+  var clip = !!(navigator.clipboard && navigator.clipboard.writeText);
+  row('secure', 'navigator.clipboard', clip ? 'có' : 'KHÔNG CÓ', clip ? 'ok' : 'bad',
+      clip ? '' : 'nút Copy / Tự động dán sẽ hỏng (app có hàm dự phòng nhưng kém)');
+  var read = !!(navigator.clipboard && navigator.clipboard.readText);
+  row('secure', 'clipboard.readText (dán)', read ? 'có' : 'KHÔNG CÓ', read ? 'ok' : 'bad', read ? '' : 'Tự Động Dán không chạy');
+  var subtl = !!(window.crypto && window.crypto.subtle);
+  row('secure', 'crypto.subtle', subtl ? 'có' : 'KHÔNG CÓ', subtl ? 'ok' : 'warn');
+  var perm = !!(navigator.permissions && navigator.permissions.query);
+  row('secure', 'Permissions API', perm ? 'có' : 'không', perm ? 'ok' : 'warn');
+})();
+
+/* ---------- 4. iframe / same-origin ---------- */
+(function frames() {
+  var host = document.createElement('div');
+  host.style.cssText = 'position:absolute;left:-9999px;top:0;width:300px;height:100px;';
+  document.body.appendChild(host);
+
+  // srcdoc
+  var f1 = document.createElement('iframe');
+  f1.srcdoc = '<p id="x">srcdoc</p>';
+  host.appendChild(f1);
+
+  var srcdocOk = null, srcdocErr = '';
+  f1.onload = function () {
+    try {
+      srcdocOk = !!(f1.contentDocument && f1.contentDocument.getElementById('x'));
+    } catch (e) { srcdocOk = false; srcdocErr = e.name; }
+    row('frames', 'Đọc được iframe srcdoc', srcdocOk ? 'ĐƯỢC' : 'BỊ CHẶN', srcdocOk ? 'ok' : 'bad',
+        srcdocOk ? '' : (srcdocErr || 'SecurityError') + ' → khung xem kết quả/console có thể trống');
+
+    // blob
+    var f2 = document.createElement('iframe');
+    try {
+      var url = URL.createObjectURL(new Blob(['<p id="y">blob</p>'], { type: 'text/html' }));
+      f2.src = url;
+      host.appendChild(f2);
+      f2.onload = function () {
+        var ok = false, msg = '';
+        try { ok = !!(f2.contentDocument && f2.contentDocument.getElementById('y')); }
+        catch (e) { ok = false; msg = e.name; }
+        row('frames', 'Đọc được iframe blob:', ok ? 'ĐƯỢC' : 'BỊ CHẶN', ok ? 'ok' : 'bad',
+            ok ? '' : (msg || 'SecurityError') + ' → "tính năng tự tạo" sẽ không tự co giãn / không gọi API');
+        row('frames', 'Blob URL', 'có', 'ok');
+      };
+    } catch (e) {
+      row('frames', 'Blob URL', 'KHÔNG CÓ — ' + e.name, 'bad');
+    }
+
+    // postMessage round-trip (cần cho console log)
+    var got = false;
+    window.addEventListener('message', function onMsg(ev) {
+      if (ev.data && ev.data.__probe === 1) { got = true; window.removeEventListener('message', onMsg); }
+    });
+    try { f1.contentWindow.postMessage({ __probe: 1 }, '*'); } catch (e) {}
+    setTimeout(function () {
+      row('frames', 'postMessage 2 chiều', got ? 'ĐƯỢC' : 'KHÔNG NHẬN ĐƯỢC', got ? 'ok' : 'bad',
+          got ? '' : 'console của khung xem kết quả sẽ không hiện log');
+    }, 400);
+
+    setTimeout(function () { host.remove(); }, 1200);
+  };
+})();
+
+/* ---------- 6. misc ---------- */
+(function misc() {
+  var a = document.createElement('a');
+  row('misc', 'Thuộc tính download', ('download' in a) ? 'có' : 'không', ('download' in a) ? 'ok' : 'warn');
+  var wd = document.createElement('input');
+  row('misc', 'webkitdirectory (nhập thư mục)', ('webkitdirectory' in wd) ? 'có' : 'không', ('webkitdirectory' in wd) ? 'ok' : 'warn');
+  var workerOk = false, workerMsg = '';
+  try {
+    var w = new Worker(URL.createObjectURL(new Blob(['self.postMessage(1)'], { type: 'application/javascript' })));
+    w.onmessage = function () { workerOk = true; };
+    w.onerror = function (e) { workerErr(e); };
+  } catch (e) { workerErr(e); }
+  function workerErr(e) { workerMsg = e && e.name ? e.name : 'bị chặn'; }
+  setTimeout(function () {
+    row('misc', 'Web Worker (blob)', workerOk ? 'chạy' : ('KHÔNG — ' + (workerMsg || 'bị CSP/sandbox chặn')), workerOk ? 'ok' : 'warn',
+        workerOk ? '' : 'Monaco/OCR có thể không chạy');
+  }, 800);
+  row('misc', 'WebAssembly', (typeof WebAssembly !== 'undefined') ? 'có' : 'không', (typeof WebAssembly !== 'undefined') ? 'ok' : 'warn');
+})();
+
+/* ---------- 5. Mạng / CORS ---------- */
+var ENDPOINTS = [
+  { name: 'jsDelivr (CDN thư viện)', url: 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/package.json' },
+  { name: 'cdnjs (Monaco, JSZip)', url: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js' },
+  { name: 'GitHub API (Boss Bot)', url: 'https://api.github.com/zen' },
+  { name: 'allorigins', url: 'https://api.allorigins.win/raw?url=' + encodeURIComponent('https://example.com') },
+  { name: 'codetabs proxy', url: 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent('https://example.com') },
+  { name: 'corsproxy.io', url: 'https://corsproxy.io/?' + encodeURIComponent('https://example.com') },
+  { name: 'generativelanguage (Gemini)', url: 'https://generativelanguage.googleapis.com/$discovery/rest' }
+];
+
+async function probe(url) {
+  var ctl = new AbortController();
+  var t = setTimeout(function () { ctl.abort(); }, 7000);
+  try {
+    var res = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    return { ok: true, status: res.status, type: res.type };
+  } catch (e) {
+    clearTimeout(t);
+    return { ok: false, err: (e && e.name || 'Error') + ': ' + (e && e.message || '') };
+  }
+}
+
+async function testNetwork() {
+  var box = document.getElementById('net');
+  box.innerHTML = '<div class="row"><span class="k">Đang thử…</span><span class="v muted">7 điểm, tối đa ~7 giây/điểm</span></div>';
+  for (var i = 0; i < ENDPOINTS.length; i++) {
+    var ep = ENDPOINTS[i];
+    var r = await probe(ep.url);
+    if (r.ok) {
+      row('net', ep.name, 'HTTP ' + r.status + ' (type=' + r.type + ')', 'ok');
+    } else {
+      var hint = location.protocol === 'file:' ? 'thường do origin "null" khi mở file://' : 'CORS / mạng / dịch vụ chặn';
+      row('net', ep.name, 'LỖI', 'bad', r.err + ' → ' + hint);
+    }
+  }
+  row('net', 'Kết luận', location.protocol === 'file:' ? 'file:// chặn gần hết fetch ra ngoài' : 'đã kiểm tra xong', 'muted');
+  renderVerdict();
+}
+
+/* ---------- Hành động có cử chỉ người dùng ---------- */
+async function testClipboard() {
+  if (!navigator.clipboard || !navigator.clipboard.writeText) {
+    row('misc', 'Ghi clipboard (thử thật)', 'KHÔNG CÓ API', 'bad', 'cần https hoặc localhost');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText('probe ' + Date.now());
+    row('misc', 'Ghi clipboard (thử thật)', 'THÀNH CÔNG', 'ok');
+  } catch (e) {
+    row('misc', 'Ghi clipboard (thử thật)', 'BỊ TỪ CHỐI', 'bad', e.name);
+  }
+  try {
+    if (navigator.clipboard.readText) {
+      await navigator.clipboard.readText();
+      row('misc', 'Đọc clipboard (thử thật)', 'THÀNH CÔNG', 'ok');
+    }
+  } catch (e) {
+    row('misc', 'Đọc clipboard (thử thật)', 'BỊ TỪ CHỐI', 'bad', e.name + ' — cần bấm Cho phép');
+  }
+  renderVerdict();
+}
+
+function testPopup() {
+  var w = null;
+  try { w = window.open('', '_blank', 'width=200,height=120'); } catch (e) {}
+  if (!w) {
+    row('misc', 'window.open (thử thật)', 'BỊ CHẶN', 'bad', 'trình duyệt chặn popup hoặc iframe sandbox không cho phép');
+  } else {
+    try { w.document.write('<p style="font:14px sans-serif">popup OK</p>'); } catch (e) {}
+    row('misc', 'window.open (thử thật)', 'MỞ ĐƯỢC', 'ok');
+    setTimeout(function () { try { w.close(); } catch (e) {} }, 1200);
+  }
+  renderVerdict();
+}
+
+function testDownload() {
+  try {
+    var blob = new Blob(['kiem tra tai tep ' + new Date().toISOString()], { type: 'text/plain' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'kiem-tra-tai-tep.txt';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+    row('misc', 'Tải tệp (thử thật)', 'ĐÃ GỬI LỆNH TẢI', 'ok', 'nếu không thấy tệp trong thư mục Tải về thì môi trường đã chặn download');
+  } catch (e) {
+    row('misc', 'Tải tệp (thử thật)', 'LỖI', 'bad', e.name);
+  }
+  renderVerdict();
+}
+
+/* ---------- Kết luận ---------- */
+function renderVerdict() {
+  var bad = R.filter(function (l) { return /: (✖|BỊ CHẶN|KHÔNG CÓ|LỖI)/.test(l); });
+  var v = document.getElementById('verdict');
+  var isFile = location.protocol === 'file:';
+  var h = '';
+  if (isFile) {
+    h += '<h2>⛔ Bạn đang chạy bằng <code>file://</code> — đây chính là lý do "một số code chạy, một số không"</h2>';
+    h += '<ul>';
+    h += '<li>Origin là <code>null</code> ⇒ mọi <code>fetch()</code> ra API ngoài (AI, GitHub, proxy) bị CORS chặn.</li>';
+    h += '<li>Không phải secure context ⇒ <code>navigator.clipboard</code> không tồn tại, <code>crypto.subtle</code> không có, Service Worker bị cấm.</li>';
+    h += '<li>Một số trình duyệt chặn cả <code>localStorage</code> với <code>file://</code> ⇒ app có thể dừng ngay ở dòng khởi động.</li>';
+    h += '<li><b>Cách sửa:</b> chạy qua HTTP, ví dụ <code>python3 -m http.server 8000</code> rồi mở <code>http://localhost:8000</code>, hoặc đưa lên GitHub Pages / hosting bất kỳ.</li>';
+    h += '</ul>';
+  } else if (!window.isSecureContext) {
+    h += '<h2>⚠️ Đang chạy HTTP nhưng không phải localhost ⇒ không phải secure context</h2>';
+    h += '<ul><li>Clipboard, crypto, service worker sẽ hỏng. Hãy dùng https hoặc <code>http://localhost</code>.</li></ul>';
+  } else {
+    h += '<h2>✅ Môi trường cơ bản hợp lệ (https/localhost)</h2>';
+    h += '<ul><li>Phần còn hỏng (nếu có) là do mục ✖ bên dưới: CORS của dịch vụ, quyền clipboard chưa cấp, hoặc CDN bị chặn.</li></ul>';
+  }
+  if (bad.length) {
+    h += '<h2 style="margin-top:10px">Các mục đang lỗi trong lần chạy này (' + bad.length + ')</h2><ul>';
+    bad.slice(0, 14).forEach(function (l) { h += '<li>' + l.replace(/</g, '&lt;') + '</li>'; });
+    h += '</ul>';
+  }
+  v.innerHTML = h;
+}
+
+function copyReport() {
+  var txt = '=== KIỂM TRA MÔI TRƯỜNG ===\n' + new Date().toString() + '\n' + R.join('\n');
+  var ta = document.getElementById('report');
+  ta.value = txt;
+  ta.select();
+  try {
+    navigator.clipboard.writeText(txt);
+  } catch (e) {
+    try { document.execCommand('copy'); } catch (e2) {}
+  }
+  ta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+window.addEventListener('load', function () { setTimeout(renderVerdict, 1500); });
+</script>
+</body>
+</html>
