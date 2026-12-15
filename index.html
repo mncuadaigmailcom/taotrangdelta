@@ -1,21 +1,16 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Space - Tích Hợp VS Code, Code Web & Boss Bot GitHub</title>
+
+    <!-- Cầu nối console + CSS quảng cáo mặc định: chỉ giữ MỘT bản (trước đây bị chèn 2 lần gây nhân đôi log) -->
 <style>
  .fake-ad { background:#fff3cd; color:#856404; border:1px solid #ffeeba; padding:12px; margin:10px auto; border-radius:6px; text-align:center; font-family:sans-serif; position:relative; z-index:99999; display:flex; flex-direction:column; justify-content:center; align-items:center; } .fake-ad-tag { position:absolute; top:2px; left:5px; font-size:9px; background:#ccc; color:#fff; padding:1px 3px; border-radius:2px; } .fake-ad-title { font-size:13px; display:block; margin-bottom:4px; font-weight:bold; } .fake-ad-close { position:absolute; top:4px; right:6px; background:none; border:none; font-weight:bold; cursor:pointer; } .video-ad-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.96); color:white; z-index:99999999; display:flex; flex-direction:column; justify-content:center; align-items:center; font-family:sans-serif; padding:20px; text-align:center; } .video-box { width:100%; max-width:320px; height:180px; background:#000; display:flex; flex-direction:column; gap:12px; justify-content:center; align-items:center; border:2px solid #00b0ff; margin-bottom:15px; border-radius:6px; color:#00b0ff; font-weight:bold; } .video-progress { width:82%; height:7px; background:#1b1b20; border-radius:4px; overflow:hidden; border:1px solid #2a2a32; } .video-progress-bar { width:0%; height:100%; background:linear-gradient(90deg,#00b0ff,#00e676); transition:width 1s linear; } .video-ad-badge { font-size:11px; color:#8e8e93; letter-spacing:0.5px; } .video-timer-text { font-size:14px; margin-bottom:15px; } .video-btn { padding:10px 20px; background:#00e676; border:none; color:#052e16; font-weight:bold; border-radius:4px; cursor:pointer; } .video-btn:disabled { background:#3a3a40!important; color:#8e8e93!important; cursor:not-allowed!important; opacity:0.6; }  .fake-ad { width: calc(100% - 20px); } 
 /* CSS và Fonts của trang web đã được tối ưu và tích hợp chuẩn xác trong tab HTML */
 </style>
 <script>(function() { const origLog = console.log; const origErr = console.error; const origWarn = console.warn; console.log = function(...args) { window.parent.postMessage({ type: 'log', data: args.join(' ') }, '*'); origLog.apply(console, args); }; console.error = function(...args) { window.parent.postMessage({ type: 'error', data: args.join(' ') }, '*'); origErr.apply(console, args); }; console.warn = function(...args) { window.parent.postMessage({ type: 'warn', data: args.join(' ') }, '*'); origWarn.apply(console, args); }; window.onerror = function(m, s, l) { window.parent.postMessage({ type: 'error', data: m + " (Dòng " + l + ")" }, '*'); }; })();</script>
-
-<style>
- .fake-ad { background:#fff3cd; color:#856404; border:1px solid #ffeeba; padding:12px; margin:10px auto; border-radius:6px; text-align:center; font-family:sans-serif; position:relative; z-index:99999; display:flex; flex-direction:column; justify-content:center; align-items:center; } .fake-ad-tag { position:absolute; top:2px; left:5px; font-size:9px; background:#ccc; color:#fff; padding:1px 3px; border-radius:2px; } .fake-ad-title { font-size:13px; display:block; margin-bottom:4px; font-weight:bold; } .fake-ad-close { position:absolute; top:4px; right:6px; background:none; border:none; font-weight:bold; cursor:pointer; } .video-ad-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.96); color:white; z-index:99999999; display:flex; flex-direction:column; justify-content:center; align-items:center; font-family:sans-serif; padding:20px; text-align:center; } .video-box { width:100%; max-width:320px; height:180px; background:#000; display:flex; flex-direction:column; gap:12px; justify-content:center; align-items:center; border:2px solid #00b0ff; margin-bottom:15px; border-radius:6px; color:#00b0ff; font-weight:bold; } .video-progress { width:82%; height:7px; background:#1b1b20; border-radius:4px; overflow:hidden; border:1px solid #2a2a32; } .video-progress-bar { width:0%; height:100%; background:linear-gradient(90deg,#00b0ff,#00e676); transition:width 1s linear; } .video-ad-badge { font-size:11px; color:#8e8e93; letter-spacing:0.5px; } .video-timer-text { font-size:14px; margin-bottom:15px; } .video-btn { padding:10px 20px; background:#00e676; border:none; color:#052e16; font-weight:bold; border-radius:4px; cursor:pointer; } .video-btn:disabled { background:#3a3a40!important; color:#8e8e93!important; cursor:not-allowed!important; opacity:0.6; }  .fake-ad { width: calc(100% - 20px); } 
-
-</style>
-<script>(function() { const origLog = console.log; const origErr = console.error; const origWarn = console.warn; console.log = function(...args) { window.parent.postMessage({ type: 'log', data: args.join(' ') }, '*'); origLog.apply(console, args); }; console.error = function(...args) { window.parent.postMessage({ type: 'error', data: args.join(' ') }, '*'); origErr.apply(console, args); }; console.warn = function(...args) { window.parent.postMessage({ type: 'warn', data: args.join(' ') }, '*'); origWarn.apply(console, args); }; window.onerror = function(m, s, l) { window.parent.postMessage({ type: 'error', data: m + " (Dòng " + l + ")" }, '*'); }; })();</script>
-
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Code Space - Tích Hợp VS Code, Code Web & Boss Bot GitHub</title>
 
     <!-- Thư viện CDN (defer: không chặn dựng trang; thư viện nặng được tải theo nhu cầu) -->
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -2200,7 +2195,10 @@
         let autoPasteInterval = null;
         let autoPasteWarned = false;
         let aiApiKeys = loadAIKeyList();
-        let activeAIKeyId = localStorage.getItem('codespace_ai_active_key_id') || '';
+        // Đọc bọc try/catch: nếu trình duyệt chặn localStorage (chế độ riêng tư, iframe sandbox)
+        // thì chỉ mất khoá AI đang chọn, không làm chết toàn bộ ứng dụng ngay từ dòng này.
+        let activeAIKeyId = '';
+        try { activeAIKeyId = localStorage.getItem('codespace_ai_active_key_id') || ''; } catch (e) {}
         let aiAssistantModes = loadAIAssistantModes();
 
         let activeEditPage = 'p1';
@@ -5370,7 +5368,8 @@ Yêu cầu bắt buộc:
                 }
             } catch (e) {}
 
-            const oldKey = localStorage.getItem('codespace_ai_key');
+            let oldKey = null;
+            try { oldKey = localStorage.getItem('codespace_ai_key'); } catch (e) {}
             if (oldKey) {
                 const migrated = [{ id: 'key_' + Date.now(), name: 'Key đã lưu trước đó', key: oldKey }];
                 safeSetLocalStorage('codespace_ai_keys', JSON.stringify(migrated));
@@ -7001,7 +7000,22 @@ ${j}`;
 
         document.getElementById('find-input').addEventListener('keypress', function (e) { if (e.key === 'Enter') findNextText(); });
 
-        function toggleResultFullscreen() { const resultPanel = document.getElementById('result-viewer'); const btn = document.getElementById('fullscreen-btn'); if (!document.fullscreenElement) { resultPanel.requestFullscreen().then(() => { btn.textContent = "❌ Thoát phóng to"; }).catch(err => { alert("Lỗi phóng to!"); }); } else { document.exitFullscreen(); btn.textContent = "📺 Toàn màn hình"; } }
+        function toggleResultFullscreen() {
+            const resultPanel = document.getElementById('result-viewer');
+            const btn = document.getElementById('fullscreen-btn');
+            if (!resultPanel || !btn) return;
+            // Một số trình duyệt (Safari trên iPad, WebView...) không có Fullscreen API → tránh lỗi TypeError
+            if (!document.fullscreenElement) {
+                if (typeof resultPanel.requestFullscreen !== 'function') {
+                    alert('Trình duyệt này không hỗ trợ chế độ toàn màn hình. Bạn có thể dùng chế độ "📺 Full Web" thay thế.');
+                    return;
+                }
+                resultPanel.requestFullscreen().then(() => { btn.textContent = "❌ Thoát phóng to"; }).catch(() => { alert("Lỗi phóng to!"); });
+            } else if (typeof document.exitFullscreen === 'function') {
+                document.exitFullscreen();
+                btn.textContent = "📺 Toàn màn hình";
+            }
+        }
         document.addEventListener('fullscreenchange', () => { const btn = document.getElementById('fullscreen-btn'); if (!document.fullscreenElement) btn.textContent = "📺 Toàn màn hình"; });
 
         function changeLayoutMode(mode) {
@@ -8361,7 +8375,37 @@ self.addEventListener('fetch', e => { e.respondWith(caches.match(e.request).then
         }
         function fallbackSharePrompt(url) { prompt("Copy link dưới đây:", url); }
 
-        function decodeQuotedPrintable(str) { str = str.replace(/=\r?\n/g, ''); return str.replace(/=([0-9A-F]{2})/gi, (m, hex) => String.fromCharCode(parseInt(hex, 16))); }
+        function decodeQuotedPrintable(str) {
+            // Giải mã quoted-printable ĐÚNG CHUẨN: gom các byte rồi mới giải mã UTF-8.
+            // Cách cũ đổi từng "=C3" thành 1 ký tự nên tiếng Việt trong file .mhtml bị lỗi font ("Xin chÃ o").
+            str = String(str == null ? '' : str).replace(/=\r?\n/g, '');
+            const bytes = [];
+            for (let i = 0; i < str.length; i++) {
+                const ch = str[i];
+                if (ch === '=' && /^[0-9A-F]{2}$/i.test(str.substr(i + 1, 2))) {
+                    bytes.push(parseInt(str.substr(i + 1, 2), 16));
+                    i += 2;
+                } else {
+                    const code = str.charCodeAt(i);
+                    if (code < 0x80) {
+                        bytes.push(code);
+                    } else {
+                        // Ký tự Unicode đã có sẵn → đổi sang byte UTF-8 để giải mã đồng nhất
+                        const enc = unescape(encodeURIComponent(ch));
+                        for (let k = 0; k < enc.length; k++) bytes.push(enc.charCodeAt(k));
+                    }
+                }
+            }
+            try {
+                const utf8 = new TextDecoder('utf-8').decode(new Uint8Array(bytes));
+                if (utf8.indexOf('\uFFFD') === -1) return utf8;
+                // Không phải UTF-8 (thư viện cũ / windows-1252) → thử bảng mã Latin
+                try { return new TextDecoder('windows-1252').decode(new Uint8Array(bytes)); } catch (e2) { return utf8; }
+            } catch (e) {
+                const raw = bytes.map(function (b) { return String.fromCharCode(b); }).join('');
+                try { return decodeURIComponent(escape(raw)); } catch (e2) { return raw; }
+            }
+        }
         function parseMHTML(raw) {
             const boundaryMatch = raw.match(/boundary="?([^"\r\n;]+)"?/i); if (!boundaryMatch) return null; const boundary = boundaryMatch[1]; const parts = raw.split('--' + boundary);
             for (let part of parts) {

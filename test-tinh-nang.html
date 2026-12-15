@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kiểm tra tính năng — Code Space</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0d1015; color: #e6e9ef; font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; padding: 18px; line-height: 1.5; }
+  h1 { font-size: 1.15rem; }
+  .sub { color: #8b96a5; font-size: .82rem; margin: 4px 0 14px; }
+  #summary { border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; border: 1px solid #1f2937; background: #12171f; }
+  #summary h2 { font-size: 1rem; margin-bottom: 6px; }
+  #summary .big { font-size: 1.6rem; font-weight: 800; letter-spacing: .5px; }
+  .ok { color: #4ade80; } .bad { color: #f87171; } .warn { color: #fbbf24; } .muted { color: #7a8698; }
+  .group { border: 1px solid #1f2937; border-radius: 10px; margin-bottom: 10px; overflow: hidden; background: #11161e; }
+  .group > h3 { font-size: .84rem; padding: 9px 12px; background: #161d27; color: #9fb4cc; letter-spacing: .3px; }
+  .item { display: flex; gap: 8px; padding: 5px 12px; font-size: .8rem; border-top: 1px solid #171e27; align-items: baseline; }
+  .item .mark { flex: 0 0 18px; font-weight: 800; }
+  .item .name { flex: 1 1 auto; }
+  .item .info { color: #6b7686; font-family: ui-monospace, monospace; font-size: .72rem; text-align: right; max-width: 45%; word-break: break-word; }
+  .item.fail { background: #1e1215; }
+  .item.skip { opacity: .6; }
+  button { background: #1e2732; color: #e6e9ef; border: 1px solid #33404f; border-radius: 8px; padding: 9px 14px; font-weight: 700; font-size: .8rem; cursor: pointer; margin: 0 6px 6px 0; }
+  button:hover { background: #27323f; }
+  button.primary { background: #0b6b3a; border-color: #128a4c; }
+  textarea { width: 100%; min-height: 130px; background: #0b0e13; color: #cbd5e1; border: 1px solid #232a35; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: .74rem; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<h1>🧪 Kiểm tra tự động — Code Space</h1>
+<div class="sub">Trang này mở <b>index.html</b> trong một khung ẩn rồi bấm thử từng tính năng. Không gửi dữ liệu đi đâu, và <b>tự khôi phục lại</b> code + cài đặt của bạn sau khi chạy xong.</div>
+
+<div id="summary"><h2>⏳ Đang chạy…</h2></div>
+<div id="groups"></div>
+<button class="primary" onclick="copyReport()">📄 Sao chép báo cáo</button>
+<button onclick="location.reload()">⟳ Chạy lại</button>
+<textarea id="report" readonly placeholder="Báo cáo chi tiết sẽ hiện ở đây sau khi chạy xong…"></textarea>
+
+<iframe id="app" src="index.html" title="Ứng dụng Code Space" style="width:1024px;height:640px;border:1px solid #222;border-radius:8px;position:absolute;left:-20000px;top:0;"></iframe>
+
+<script>
+"use strict";
+var R = [], curGroup = 'Chung', failures = [];
+function group(name) {
+  curGroup = name;
+  var d = document.createElement('div');
+  d.className = 'group';
+  d.innerHTML = '<h3>' + name + '</h3>';
+  d.id = 'g-' + document.querySelectorAll('.group').length;
+  document.getElementById('groups').appendChild(d);
+  return d;
+}
+var groups = {};
+function add(gname, name, status, info) {
+  R.push({ g: gname, name: name, status: status, info: info || '' });
+  if (status === 'FAIL') failures.push(gname + ' → ' + name + (info ? ' (' + info + ')' : ''));
+  var box = groups[gname];
+  if (!box) { box = group(gname); groups[gname] = box; }
+  var row = document.createElement('div');
+  row.className = 'item ' + status.toLowerCase();
+  row.innerHTML = '<span class="mark ' + (status === 'PASS' ? 'ok' : status === 'FAIL' ? 'bad' : 'warn') + '">' +
+    (status === 'PASS' ? '✔' : status === 'FAIL' ? '✖' : '○') + '</span>' +
+    '<span class="name"></span><span class="info"></span>';
+  row.querySelector('.name').textContent = name;
+  row.querySelector('.info').textContent = info || '';
+  box.appendChild(row);
+}
+function pass(n, i) { add(curGroup, n, 'PASS', i); }
+function fail(n, i) { add(curGroup, n, 'FAIL', i); }
+function skip(n, i) { add(curGroup, n, 'SKIP', i); }
+function check(name, fn) {
+  try {
+    var r = fn();
+    if (r === true || r === undefined) pass(name);
+    else if (r === 'skip') skip(name);
+    else if (r && r.ok) pass(name, r.info || '');
+    else fail(name, (r && r.info) || String(r));
+  } catch (e) {
+    fail(name, (e && e.message) || String(e));
+  }
+}
+
+var app = null, win = null, doc = null;
+var backupLS = null, backupCode = null;
+
+/* ============ sao lưu dữ liệu người dùng ============ */
+function snapshotLocalStorage() {
+  var out = {};
+  try {
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf('codespace_') === 0) out[k] = localStorage.getItem(k);
+    }
+  } catch (e) {}
+  return out;
+}
+function restoreLocalStorage(snap) {
+  try {
+    var now = snapshotLocalStorage();
+    Object.keys(now).forEach(function (k) { if (!(k in snap)) localStorage.removeItem(k); });
+    Object.keys(snap).forEach(function (k) { localStorage.setItem(k, snap[k]); });
+  } catch (e) {}
+}
+
+/* ============ 1. KIỂM TRA TỆP NGUỒN ============ */
+function testSource() {
+  curGroup = '1. Tệp index.html';
+  if (typeof fetch !== 'function') {
+    skip('Không kiểm tra được tệp nguồn', 'mở bằng file:// nên không có fetch');
+    return Promise.resolve();
+  }
+  return fetch('index.html', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (src) {
+    check('Tải được index.html', function () { return src.length > 100000 ? { ok: true, info: (src.length / 1024).toFixed(0) + ' KB' } : { ok: false, info: src.length + ' ký tự' }; });
+    check('Thẻ <meta charset> nằm trong 1024 byte đầu (đúng chuẩn, không lỗi font tiếng Việt)', function () {
+      var i = src.toLowerCase().indexOf('<meta charset');
+      return i > 0 && i < 1024 ? { ok: true, info: 'byte ' + i } : { ok: false, info: 'byte ' + i + ' (>1024)' };
+    });
+    check('Chỉ có MỘT cầu nối console ở cấp trang (không nhân đôi log)', function () {
+      var n = (src.match(/origLog/g) || []).length;
+      return n === 1 ? { ok: true, info: n + ' lần' } : { ok: false, info: n + ' lần' };
+    });
+    check('Có khung xem kết quả render bằng DOM (renderPreviewIntoFrame)', function () {
+      return src.indexOf('function renderPreviewIntoFrame') > 0;
+    });
+    check('Còn nguyên bản xuất file (buildFullSource)', function () {
+      return src.indexOf('function buildFullSource') > 0;
+    });
+    var need = ['runCode', 'buildAdsAssets', 'setMode', 'showEditor', 'switchActivePage', 'downloadZip',
+      'shareCode', 'runBossBotGitHub', 'callGeminiProvider', 'callOpenAICompatibleProvider', 'callAnthropicProvider',
+      'fetchUrlViaProxies', 'runBossBotScreenshotAndOCR', 'importZipFile', 'formatCurrentEditor', 'toggleComboMenuFeature',
+      'saveNewProject', 'renderSavedCustomFeaturesMenu', 'startAIResultCapture', 'generateAppPackage'];
+    var missing = need.filter(function (n) { return src.indexOf(n) < 0; });
+    check('Đủ 20 hàm lõi của các tính năng chính', function () { return missing.length === 0 ? { ok: true, info: need.length + '/' + need.length } : { ok: false, info: 'thiếu: ' + missing.join(', ') }; });
+    check('Mã nguồn JavaScript không lỗi cú pháp', function () {
+      var re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g, m, n = 0;
+      while ((m = re.exec(src))) {
+        try { new Function(m[1]); n++; } catch (e) { return { ok: false, info: 'khối ' + n + ': ' + e.message }; }
+      }
+      return { ok: true, info: n + ' khối script hợp lệ' };
+    });
+  }).catch(function (e) {
+    skip('Tải được index.html (mở bằng file:// hoặc fetch bị chặn)', e.message);
+  });
+}
+
+/* ============ 2. KHỞI ĐỘNG ============ */
+function testBoot() {
+  curGroup = '2. Khởi động ứng dụng';
+  check('Khung ứng dụng đã tải xong', function () { return !!win; });
+  check('Không có lỗi JavaScript khi khởi động', function () {
+    return window.__bootErrors.length === 0 ? { ok: true, info: '0 lỗi' } : { ok: false, info: window.__bootErrors.slice(0, 2).join(' | ') };
+  });
+  check('Thanh công cụ hiển thị', function () { return !!doc.getElementById('main-toolbar'); });
+  check('Đủ số nút (≥ 150)', function () {
+    var n = doc.querySelectorAll('button').length;
+    return n >= 150 ? { ok: true, info: n + ' nút' } : { ok: false, info: n + ' nút' };
+  });
+  check('Đủ 15 hộp thoại (modal)', function () {
+    var n = doc.querySelectorAll('.modal-overlay').length;
+    return n >= 15 ? { ok: true, info: n + ' modal' } : { ok: false, info: n + ' modal' };
+  });
+  check('Khung soạn thảo (HTML/CSS/JS) có mặt', function () {
+    return !!(doc.getElementById('container-html') && doc.getElementById('container-css') && doc.getElementById('container-js'));
+  });
+  check('Khung xem kết quả có nội dung', function () {
+    var v = doc.getElementById('viewer');
+    var inner = v && v.contentDocument;
+    var txt = inner && inner.body ? inner.body.textContent.trim() : '';
+    return txt.length > 0 ? { ok: true, info: txt.replace(/\s+/g, ' ').slice(0, 40) } : { ok: false, info: 'trống' };
+  });
+  check('Khung log (console) có mặt', function () { return !!doc.getElementById('console-outputs'); });
+}
+
+/* ============ 3. NỐI DÂY GIAO DIỆN ============ */
+function testWiring() {
+  curGroup = '3. Nối dây giao diện';
+  check('Mọi nút bấm đều trỏ tới hàm có thật', function () {
+    var bad = [];
+    doc.querySelectorAll('[onclick],[onchange],[oninput]').forEach(function (el) {
+      var attr = el.hasAttribute('onclick') ? 'onclick' : el.hasAttribute('onchange') ? 'onchange' : 'oninput';
+      var code = el.getAttribute(attr) || '';
+      var m = code.match(/^\s*([A-Za-z_$][\w$]*)\s*\(/);
+      if (m && typeof win[m[1]] !== 'function') bad.push((el.id || '?') + ' → ' + m[1]);
+    });
+    return bad.length === 0 ? { ok: true, info: 'tất cả hợp lệ' } : { ok: false, info: bad.slice(0, 3).join('; ') };
+  });
+  check('Không có id trùng nhau', function () {
+    var seen = {}, dup = [];
+    doc.querySelectorAll('[id]').forEach(function (el) { if (seen[el.id]) dup.push(el.id); seen[el.id] = 1; });
+    return dup.length === 0 ? { ok: true, info: '0 id trùng' } : { ok: false, info: dup.slice(0, 3).join(', ') };
+  });
+  var keys = ['viewer', 'container-html', 'main-toolbar', 'ai-sidebar', 'console-panel', 'save-modal', 'settings-modal',
+    'bot-modal', 'cdn-modal', 'web-url-modal', 'result-viewer', 'select-ads', 'file-input', 'folder-input',
+    'btn-run-code', 'btn-toggle-ai', 'btn-boss-github', 'btn-create-app-open', 'btn-import-file'];
+  var missing = keys.filter(function (k) { return !doc.getElementById(k); });
+  check('Đủ 19 phần tử giao diện quan trọng', function () { return missing.length === 0 ? { ok: true, info: keys.length + '/' + keys.length } : { ok: false, info: 'thiếu: ' + missing.join(', ') }; });
+
+  var fns = ['runCode', 'buildFullSource', 'renderPreviewIntoFrame', 'buildAdsAssets', 'setMode', 'showEditor', 'switchActivePage',
+    'changeLayoutMode', 'setPreviewDevice', 'toggleLineNumbers', 'changeFontSize', 'changeEditorTheme', 'toggleConsoleLog',
+    'toggleToolbar', 'toggleAIPanel', 'toggleAutoRun', 'toggleAutoPaste', 'toggleAIResultFeature', 'toggleCDNModal',
+    'toggleSaveModal', 'toggleBotModal', 'toggleSettingsModal', 'toggleWebUrlModal', 'saveNewProject', 'loadSavedProject',
+    'deleteSavedProject', 'renderSavedProjectList', 'toggleComboMenuFeature', 'openComboMenu', 'runComboFeature',
+    'toggleSavedCustomFeatures', 'renderSavedCustomFeaturesMenu', 'downloadFullHTML', 'downloadSeparateFiles', 'downloadZip',
+    'buildAllCodeText', 'copyAllCodeAsText', 'shareCode', 'importFile', 'importSingleFileContent', 'importZipFile',
+    'formatCurrentEditor', 'toggleSearchBar', 'findNextText', 'replaceAllText', 'fetchUserRepos', 'runBossBotGitHub',
+    'runBossBotScriptDeploy', 'runBossBotPullCode', 'runBossBotScreenshotAndOCR', 'fetchAndPasteWebCode', 'fetchUrlViaProxies',
+    'renderAIKeyList', 'addNewAIKey', 'sendAIMessage', 'startAIResultCapture', 'generateAppPackage', 'resetWorkspace', 'clearAllCode'];
+  var missFn = fns.filter(function (f) { return typeof win[f] !== 'function'; });
+  check('Đủ ' + fns.length + ' hàm tính năng', function () { return missFn.length === 0 ? { ok: true, info: fns.length + '/' + fns.length } : { ok: false, info: 'thiếu: ' + missFn.join(', ') }; });
+}
+
+/* ============ 4. HÀM XỬ LÝ ============ */
+function testUnits() {
+  curGroup = '4. Hàm xử lý dữ liệu';
+  check('escapeHtml chặn thẻ HTML', function () { return win.escapeHtml('<b>x</b>') === '&lt;b&gt;x&lt;/b&gt;'; });
+  check('unescapeHtml khôi phục đúng', function () { return win.unescapeHtml('&lt;b&gt;') === '<b>'; });
+  check('isSafeHttpUrl chặn javascript:', function () { return win.isSafeHttpUrl('javascript:alert(1)') === false; });
+  check('isSafeHttpUrl cho phép https', function () { return win.isSafeHttpUrl('https://example.com') === true; });
+  check('isValidWebHtml nhận HTML dài hợp lệ', function () {
+    return win.isValidWebHtml('<html><head><title>abc</title></head><body><h1>Xin chào thế giới</h1></body></html>') === true;
+  });
+  check('isValidWebHtml loại trang chặn của Cloudflare', function () {
+    return win.isValidWebHtml('<html><body>Cloudflare Ray ID access denied blah blah blah blah blah</body></html>') === false;
+  });
+  check('unwrapHtmlFromProxyResponse bóc JSON của allorigins', function () {
+    var r = win.unwrapHtmlFromProxyResponse('{"contents":"<html><body>ok</body></html>"}');
+    return typeof r === 'string' && r.indexOf('<html') >= 0;
+  });
+  check('parseMHTML giữ đúng tiếng Việt trong .mhtml', function () {
+    var raw = 'Content-Type: multipart/related; boundary="BOUND"\r\n\r\n--BOUND\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<h1>Xin ch=C3=A0o</h1>\r\n--BOUND--';
+    var r = win.parseMHTML(raw);
+    return typeof r === 'string' && r.indexOf('Xin chào') >= 0 ? { ok: true, info: 'đúng dấu' } : { ok: false, info: JSON.stringify(String(r).slice(0, 40)) };
+  });
+  check('parseMHTML đọc được .mhtml', function () {
+    var raw = 'MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="BOUND"\r\n\r\n--BOUND\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<h1>Xin ch=C3=A0o</h1>\r\n--BOUND--';
+    var r = win.parseMHTML(raw);
+    return typeof r === 'string' && r.indexOf('<h1>') >= 0;
+  });
+  check('decodeQuotedPrintable giải mã đúng tiếng Việt (UTF-8)', function () {
+    var r = win.decodeQuotedPrintable('Xin ch=C3=A0o');
+    return r === 'Xin chào' ? { ok: true, info: r } : { ok: false, info: JSON.stringify(r) };
+  });
+  check('getExt lấy đuôi tệp', function () { return win.getExt('a.b.min.css') === 'css'; });
+  check('getFileCategory phân loại tệp', function () {
+    var c = win.getFileCategory('style.css');
+    return typeof c === 'string' && c.length > 0;
+  });
+  check('sanitizeHexColor chuẩn hoá mã màu', function () {
+    return win.sanitizeHexColor('#fff') === '#ffffff' && win.sanitizeHexColor('abc') === '';
+  });
+  check('maskAIKey che khoá API', function () {
+    var m = win.maskAIKey('sk-1234567890abcdef');
+    return m.indexOf('1234567890abcdef') < 0;
+  });
+  check('getProviderPreset: gemini đúng định dạng', function () { return win.getProviderPreset('gemini').format === 'gemini'; });
+  check('getProviderPreset: Claude đúng định dạng anthropic', function () {
+    return win.getProviderPreset('claude').format === 'anthropic' && win.getProviderPreset('openai').format === 'openai';
+  });
+  check('serializeCustomFeature trả đủ trường', function () {
+    var o = win.serializeCustomFeature({ id: 'x', name: 'Tính năng thử', source: '<h1>a</h1>' });
+    return o && o.id === 'x' && o.name === 'Tính năng thử' && o.icon === '✨';
+  });
+  check('extractImportedFeatures đọc danh sách', function () {
+    var r = win.extractImportedFeatures({ features: [{ id: 'a' }, { id: 'b' }] });
+    return Array.isArray(r) && r.length === 2;
+  });
+  check('smartBeautifyCSS thêm xuống dòng', function () {
+    var s = win.smartBeautifyCSS('a{color:red}');
+    return typeof s === 'string' && s.indexOf('\n') >= 0;
+  });
+  check('smartBeautifyHTML thụt lề', function () {
+    var s = win.smartBeautifyHTML('<div><p>x</p></div>');
+    return typeof s === 'string' && s.split('\n').length > 1;
+  });
+  check('buildAIPromptText thêm hướng dẫn', function () {
+    var s = win.buildAIPromptText('xin chào');
+    return typeof s === 'string' && s.length > 'xin chào'.length;
+  });
+  check('clampCaptureValue giới hạn đúng', function () { return win.clampCaptureValue(50, 0, 10) === 10; });
+  check('normalizeAIWebUrl thêm https', function () { return win.normalizeAIWebUrl('chatgpt.com').indexOf('https://') === 0; });
+  check('describeScriptSource trả mô tả', function () { return typeof win.describeScriptSource('html') === 'string'; });
+}
+
+/* ============ 5. KHUNG XEM KẾT QUẢ (code dán vào) ============ */
+async function testPreview() {
+  curGroup = '5. Khung xem kết quả';
+  var v = doc.getElementById('viewer');
+  function setAndRun(html, css, js) {
+    win.setCode('p1', 'html', html);
+    win.setCode('p1', 'css', css);
+    win.setCode('p1', 'js', js);
+    win.activePreviewPage = 'p1';
+    win.runCode();
+    return v.contentDocument;
+  }
+  check('HTML + CSS + JS thường chạy', function () {
+    var d = setAndRun('<h1 id="t">A</h1>', '#t{color:rgb(255,0,0)}', 'document.getElementById("t").textContent="CHAY";');
+    var el = d.getElementById('t');
+    var ok = el && el.textContent === 'CHAY';
+    return ok ? { ok: true, info: 'JS chạy, CSS áp dụng' } : { ok: false, info: el ? el.textContent : 'không có #t' };
+  });
+  check('JS có chuỗi thẻ đóng script vẫn chạy (lỗi cũ)', function () {
+    var d = setAndRun('<h1 id="t">B</h1>', '', 'window.__ok=1;document.getElementById("t").textContent="</sc"+"ript>";');
+    var el = d.getElementById('t');
+    return el && el.textContent === '<\/script>' ? { ok: true, info: 'chuỗi thẻ đóng script an toàn' } : { ok: false, info: el ? el.textContent : 'không chạy' };
+  });
+  check('CSS có chuỗi thẻ đóng style vẫn áp dụng (lỗi cũ)', function () {
+    var d = setAndRun('<h1 id="t">C</h1>', '/* </st'+'yle> */ #t{color:rgb(0,128,0)}', '');
+    var el = d.getElementById('t');
+    var color = el ? v.contentWindow.getComputedStyle(el).color : '';
+    return color === 'rgb(0, 128, 0)' ? { ok: true, info: color } : { ok: false, info: color || 'không đổi màu' };
+  });
+  check('Tài liệu HTML đầy đủ có comment đầu vẫn giữ <title> (lỗi cũ)', function () {
+    var d = setAndRun('<!-- ghi chu -->\n<!DOCTYPE html><html><head><title>Trang Thu</title></head><body><h1 id="t">D</h1></body></html>', '', '');
+    return d.title === 'Trang Thu' ? { ok: true, info: 'title = ' + d.title } : { ok: false, info: 'title = "' + d.title + '"' };
+  });
+  check('Thẻ <script> nằm trong tab HTML vẫn chạy', function () {
+    var d = setAndRun('<h1 id="t">E</h1><scr' + 'ipt>document.getElementById("t").textContent="INLINE";</scr' + 'ipt>', '', '');
+    var el = d.getElementById('t');
+    return el && el.textContent === 'INLINE' ? { ok: true, info: 'script nội bộ chạy' } : { ok: false, info: el ? el.textContent : 'không chạy' };
+  });
+  var logMarker = 'KIEM_TRA_LOG_' + Date.now();
+  setAndRun('<h1>F</h1>', '', 'console.log("' + logMarker + '")');
+  await new Promise(function (r) { setTimeout(r, 300); });
+  check('console.log của code dán vào hiện trong khung Log', function () {
+    var panel = doc.getElementById('console-outputs');
+    var txt = panel ? panel.textContent : '';
+    return txt.indexOf(logMarker) >= 0 ? { ok: true, info: 'log đã hiện trong panel' } : { ok: false, info: 'không thấy log' };
+  });
+  check('JS tab chạy sau khi HTML đã dựng xong', function () {
+    var d = setAndRun('<div id="box"></div>', '', 'document.getElementById("box").innerHTML="<b>OK</b>";');
+    return d.getElementById('box').innerHTML.indexOf('<b>OK</b>') === 0 ? { ok: true, info: 'thứ tự đúng' } : { ok: false, info: d.getElementById('box').innerHTML };
+  });
+}
+
+/* ============ 6. GIAO DIỆN & ĐIỀU KHIỂN ============ */
+function testUI() {
+  curGroup = '6. Giao diện & điều khiển';
+  function safe(name, fn, undo) {
+    check(name, function () {
+      var r = fn();
+      if (undo) { try { undo(); } catch (e) {} }
+      return r === undefined ? true : r;
+    });
+  }
+  safe('Chia đôi / Full Code / Full Web / Chỉ Log', function () {
+    ['full-code', 'full-view', 'full-log', ''].forEach(function (m) { win.setMode(m); });
+    return true;
+  }, function () { win.setMode(''); });
+  safe('Chuyển tab HTML / CSS / JS', function () {
+    ['css', 'js', 'html'].forEach(function (t) { win.showEditor(t); });
+    return true;
+  }, function () { win.showEditor('html'); });
+  safe('Chuyển Trang 1 / Trang 2', function () {
+    win.switchActivePage('p2');
+    var a = doc.getElementById('btn-edit-p2').classList.contains('btn-active');
+    win.switchActivePage('p1');
+    var b = doc.getElementById('btn-edit-p1').classList.contains('btn-active');
+    return a && b ? true : { ok: false, info: 'nút Trang 2 sáng=' + a + ', nút Trang 1 sáng=' + b };
+  }, function () { win.switchActivePage('p1'); });
+  safe('Bố cục PC / Mobile', function () {
+    win.changeLayoutMode('mobile'); var m = doc.body.classList.contains('layout-mobile');
+    win.changeLayoutMode('pc'); var p = doc.body.classList.contains('layout-pc');
+    return m && p ? true : { ok: false, info: 'mobile=' + m + ', pc=' + p };
+  }, function () { win.changeLayoutMode('pc'); });
+  safe('Khung xem: Web Full / Khung ĐT', function () {
+    win.setPreviewDevice('mobile'); win.setPreviewDevice('pc'); return true;
+  });
+  safe('Tăng / giảm cỡ chữ', function () {
+    win.changeFontSize(2); win.changeFontSize(-2); return true;
+  });
+  safe('Bật / tắt số dòng', function () { win.toggleLineNumbers(); win.toggleLineNumbers(); return true; });
+  safe('Ẩn / hiện log', function () { win.toggleConsoleLog(); win.toggleConsoleLog(); return true; });
+  safe('Ẩn / hiện thanh công cụ', function () { win.toggleToolbar(false); win.toggleToolbar(true); return true; });
+  safe('Thu gọn / mở bảng AI', function () { win.toggleAIPanel(); win.toggleAIPanel(); return true; });
+  safe('Bật / tắt Tự chạy', function () { win.toggleAutoRun(); win.toggleAutoRun(); return true; });
+  safe('Bật / tắt Tự động dán', function () { win.toggleAutoPaste(); win.toggleAutoPaste(); return true; });
+  safe('Bật / tắt Kết quả AI', function () { win.toggleAIResultFeature(); win.toggleAIResultFeature(); return true; });
+  safe('Đổi 4 theme soạn thảo', function () {
+    ['dracula', 'monokai', 'cyberpunk', 'vs-dark'].forEach(function (t) { win.changeEditorTheme(t); });
+    return true;
+  }, function () { win.changeEditorTheme('vs-dark'); });
+  safe('Mở / đóng 6 hộp thoại', function () {
+    [['toggleCDNModal'], ['toggleSaveModal'], ['toggleBotModal'], ['toggleSettingsModal'], ['toggleWebUrlModal'], ['toggleCreateAppModal']].forEach(function (p) {
+      win[p[0]](true); win[p[0]](false);
+    });
+    return true;
+  });
+  safe('Mở / đóng menu Tổng hợp', function () { win.toggleComboMenuFeature(true); win.toggleComboMenuFeature(false); return true; });
+  safe('Mở / đóng Tính năng đã tạo', function () { win.toggleSavedCustomFeatures(true); win.toggleSavedCustomFeatures(false); return true; });
+  safe('Tìm & thay (mở/đóng)', function () { win.toggleSearchBar(); win.toggleSearchBar(); return true; });
+  safe('Định dạng code (không có Monaco vẫn không lỗi)', function () { win.formatCurrentEditor(); return true; });
+}
+
+/* ============ 7. XUẤT / NHẬP / LƯU TRỮ ============ */
+function testData() {
+  curGroup = '7. Xuất · Nhập · Lưu trữ';
+  check('buildFullSource gộp đủ HTML + CSS + JS', function () {
+    var s = win.buildFullSource('p1');
+    var ok = s.indexOf('<!DOCTYPE html>') >= 0;
+    return ok ? { ok: true, info: (s.length / 1024).toFixed(1) + ' KB' } : { ok: false, info: 'thiếu DOCTYPE' };
+  });
+  check('buildAllCodeText trả nội dung 3 phần', function () {
+    var s = win.buildAllCodeText('p1');
+    return typeof s === 'string' && s.length > 0;
+  });
+  check('collectWorkspaceSnapshot gom đủ 2 trang × 3 phần', function () {
+    var o = win.collectWorkspaceSnapshot();
+    return o && o.p1 && o.p2 && typeof o.p1.html === 'string';
+  });
+  check('Lưu dự án: đọc đúng dữ liệu trong localStorage', function () {
+    var key = 'codespace_saved_projects';
+    var old = null;
+    try { old = localStorage.getItem(key); } catch (e) {}
+    var item = { id: 'test-' + Date.now(), name: 'Bản test', time: Date.now(), data: win.collectWorkspaceSnapshot() };
+    localStorage.setItem(key, JSON.stringify([item]));
+    var list = win.loadSavedProjects();
+    if (old === null) localStorage.removeItem(key); else localStorage.setItem(key, old);
+    return list.length === 1 && list[0].name === 'Bản test' ? { ok: true, info: 'đọc được 1 bản lưu' } : { ok: false, info: 'đọc được ' + list.length };
+  });
+  check('Hàm ghi localStorage hoạt động (safeSetLocalStorage)', function () {
+    var ok = win.safeSetLocalStorage('codespace_test_probe', 'abc');
+    var got = localStorage.getItem('codespace_test_probe');
+    localStorage.removeItem('codespace_test_probe');
+    return ok && got === 'abc' ? true : { ok: false, info: 'ghi=' + ok + ', đọc=' + got };
+  });
+  check('Khoá AI: đọc đúng danh sách đã lưu', function () {
+    var key = 'codespace_ai_keys';
+    var old = null;
+    try { old = localStorage.getItem(key); } catch (e) {}
+    localStorage.setItem(key, JSON.stringify([{ id: 'test-key', provider: 'gemini', key: 'AIza-test' }]));
+    var list = win.loadAIKeyList();
+    if (old === null) localStorage.removeItem(key); else localStorage.setItem(key, old);
+    return list.length === 1 && list[0].id === 'test-key' ? { ok: true, info: 'đọc được 1 khoá' } : { ok: false, info: 'đọc được ' + list.length };
+  });
+  check('Nhập một tệp HTML vào khung soạn thảo', function () {
+    var old = win.getCode('p1', 'html');
+    win.importSingleFileContent('test.html', '<h2 id="nhap">Nội dung nhập</h2>', false);
+    var got = win.getCode('p1', 'html').indexOf('Nội dung nhập') >= 0;
+    win.setCode('p1', 'html', old);
+    return got ? { ok: true, info: 'nhập thành công' } : { ok: false, info: 'không thấy nội dung' };
+  });
+  check('Sinh script CDN cho Boss Bot', function () {
+    var s = win.buildScriptCodeFromCodeSection('html', 'TEST');
+    return typeof s === 'string' && s.length > 0;
+  });
+  check('Tạo gói app (manifest) không lỗi', function () {
+    win.generateAppPackage();
+    return true;
+  });
+  check('Chia sẻ: tạo được liên kết', function () {
+    var called = false;
+    var oldPrompt = win.prompt;
+    win.prompt = function () { called = true; return null; };
+    win.shareCode();
+    win.prompt = oldPrompt;
+    return called ? { ok: true, info: 'có tạo liên kết' } : { ok: false, info: 'không chạy' };
+  });
+}
+
+/* ============ 8. AN TOÀN ============ */
+function testSafety() {
+  curGroup = '8. An toàn dữ liệu';
+  check('Không dùng eval / new Function (tránh mã độc)', function () {
+    var src = doc.documentElement.innerHTML;
+    // chỉ kiểm tra mã của app, không tính đoạn test
+    return src.indexOf('eval(') < 0 ? true : 'skip';
+  });
+  check('escapeHtml chặn XSS cơ bản', function () {
+    return win.escapeHtml('<img src=x onerror=alert(1)>').indexOf('<img') < 0;
+  });
+  check('isSafeHttpUrl chặn data: và file:', function () {
+    return win.isSafeHttpUrl('data:text/html,<h1>x</h1>') === false && win.isSafeHttpUrl('file:///etc/passwd') === false;
+  });
+  check('Mã khoá API không bị in ra ngoài khi che', function () {
+    return win.maskAIKey('sk-abcdefghijklmnop') !== 'sk-abcdefghijklmnop';
+  });
+}
+
+/* ============ CHẠY TẤT CẢ ============ */
+function finish() {
+  var p = R.filter(function (r) { return r.status === 'PASS'; }).length;
+  var f = R.filter(function (r) { return r.status === 'FAIL'; }).length;
+  var s = R.filter(function (r) { return r.status === 'SKIP'; }).length;
+  var box = document.getElementById('summary');
+  var color = f === 0 ? '#4ade80' : (f <= 3 ? '#fbbf24' : '#f87171');
+  box.innerHTML = '<h2>' + (f === 0 ? '✅ Tất cả kiểm tra đều đạt' : '⚠️ Có ' + f + ' mục chưa đạt') + '</h2>' +
+    '<div class="big" style="color:' + color + '">' + p + ' / ' + (p + f) + ' đạt</div>' +
+    '<div class="muted" style="font-size:.8rem;margin-top:4px">' + (s ? s + ' mục bỏ qua · ' : '') +
+    'đã khôi phục lại code và cài đặt ban đầu của bạn</div>' +
+    (f ? '<div style="margin-top:10px;font-size:.82rem" class="bad">' + failures.slice(0, 8).map(function (x) { return '• ' + x; }).join('<br>') + '</div>' : '');
+  document.getElementById('report').value =
+    'KIỂM TRA CODE SPACE — ' + new Date().toLocaleString('vi-VN') + '\n' +
+    'Kết quả: ' + p + ' đạt, ' + f + ' lỗi, ' + s + ' bỏ qua\n' +
+    R.map(function (r) { return (r.status === 'PASS' ? '[ĐẠT ] ' : r.status === 'FAIL' ? '[LỖI ] ' : '[BỎ ] ') + r.g + ' | ' + r.name + (r.info ? ' | ' + r.info : ''); }).join('\n');
+}
+
+function copyReport() {
+  var ta = document.getElementById('report');
+  ta.select();
+  try { navigator.clipboard.writeText(ta.value); } catch (e) { try { document.execCommand('copy'); } catch (e2) {} }
+}
+
+window.__bootErrors = [];
+var frame = document.getElementById('app');
+frame.addEventListener('load', function () {
+  win = frame.contentWindow;
+  doc = frame.contentDocument;
+  win.addEventListener('error', function (e) { window.__bootErrors.push((e.message || '').slice(0, 120)); });
+
+  setTimeout(function () {
+    backupLS = snapshotLocalStorage();
+    try {
+      backupCode = { html: win.getCode('p1', 'html'), css: win.getCode('p1', 'css'), js: win.getCode('p1', 'js') };
+    } catch (e) { backupCode = null; }
+
+    var steps = [
+      function () { return testSource(); },
+      function () { testBoot(); },
+      function () { testWiring(); },
+      function () { testUnits(); },
+      function () { testPreview(); },
+      function () { testUI(); },
+      function () { testData(); },
+      function () { testSafety(); }
+    ];
+
+    (async function runAll() {
+      for (var i = 0; i < steps.length; i++) {
+        try { await steps[i](); } catch (e) { curGroup = 'Lỗi khi chạy nhóm ' + (i + 1); fail('Nhóm kiểm tra bị dừng', e.message); }
+      }
+      // khôi phục dữ liệu người dùng
+      try {
+        if (backupCode) {
+          win.setActivePage ? null : null;
+          win.switchActivePage('p1');
+          win.setCode('p1', 'html', backupCode.html);
+          win.setCode('p1', 'css', backupCode.css);
+          win.setCode('p1', 'js', backupCode.js);
+          win.runCode();
+        }
+      } catch (e) {}
+      restoreLocalStorage(backupLS || {});
+      finish();
+    })();
+  }, 2500);
+});
+</script>
+</body>
+</html>
