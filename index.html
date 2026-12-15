@@ -8443,19 +8443,9 @@ self.addEventListener('fetch', e => { e.respondWith(caches.match(e.request).then
             } catch (err) { alert("❌ Lỗi khi đọc ZIP: " + err.message); }
         }
 
-        function buildFullSource(targetPage = null) {
-            const target = targetPage || activePreviewPage;
-            const h = getCode(target, 'html') || '';
-            const c = getCode(target, 'css') || '';
-            const j = getCode(target, 'js') || '';
-
-            // ⚠️ Chống lỗi "cắt script": nếu code của bạn có chứa chuỗi thẻ đóng script (trong JS) hoặc thẻ đóng style (trong CSS)
-            // thì trình duyệt sẽ đóng thẻ sớm, phần còn lại biến thành chữ trên trang → hiện tượng
-            // "một số code chạy được, một số không chạy". Đổi thành dạng có dấu gạch chéo escaped là an toàn:
-            // trong chuỗi JS/CSS, "\/" có giá trị đúng bằng "/", nên code của bạn không bị đổi ý nghĩa.
-            const jsForBody = String(j).replace(/<\/(script)/gi, '<\\/$1');
-            const cssForHead = String(c).replace(/<\/(style)/gi, '<\\/$1');
-
+        // ===== Phụ kiện chèn vào khung xem trước: CSS / HTML / JS của tính năng quảng cáo =====
+        // Tách riêng để cả bản xuất file (buildFullSource) và khung xem trước (renderPreviewIntoFrame) dùng chung.
+        function buildAdsAssets() {
             let adsStyle = ` .fake-ad { background:#fff3cd; color:#856404; border:1px solid #ffeeba; padding:12px; margin:10px auto; border-radius:6px; text-align:center; font-family:sans-serif; position:relative; z-index:99999; display:flex; flex-direction:column; justify-content:center; align-items:center; } .fake-ad-tag { position:absolute; top:2px; left:5px; font-size:9px; background:#ccc; color:#fff; padding:1px 3px; border-radius:2px; } .fake-ad-title { font-size:13px; display:block; margin-bottom:4px; font-weight:bold; } .fake-ad-close { position:absolute; top:4px; right:6px; background:none; border:none; font-weight:bold; cursor:pointer; } .video-ad-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.96); color:white; z-index:99999999; display:flex; flex-direction:column; justify-content:center; align-items:center; font-family:sans-serif; padding:20px; text-align:center; } .video-box { width:100%; max-width:320px; height:180px; background:#000; display:flex; flex-direction:column; gap:12px; justify-content:center; align-items:center; border:2px solid #00b0ff; margin-bottom:15px; border-radius:6px; color:#00b0ff; font-weight:bold; } .video-progress { width:82%; height:7px; background:#1b1b20; border-radius:4px; overflow:hidden; border:1px solid #2a2a32; } .video-progress-bar { width:0%; height:100%; background:linear-gradient(90deg,#00b0ff,#00e676); transition:width 1s linear; } .video-ad-badge { font-size:11px; color:#8e8e93; letter-spacing:0.5px; } .video-timer-text { font-size:14px; margin-bottom:15px; } .video-btn { padding:10px 20px; background:#00e676; border:none; color:#052e16; font-weight:bold; border-radius:4px; cursor:pointer; } .video-btn:disabled { background:#3a3a40!important; color:#8e8e93!important; cursor:not-allowed!important; opacity:0.6; } `;
             if (adsSize === 'leaderboard') adsStyle += ` .fake-ad { width: 728px; height: 90px; max-width: 95%; } `; else if (adsSize === 'square') adsStyle += ` .fake-ad { width: 336px; height: 280px; max-width: 95%; } `; else if (adsSize === 'skyscraper') adsStyle += ` .fake-ad { width: 160px; height: 600px; float: left; margin: 10px; max-height: 95%; } `; else adsStyle += ` .fake-ad { width: calc(100% - 20px); } `;
             if (adsLocation === 'popup') { adsStyle += ` .fake-ad { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fff; border: 2px solid #00b0ff; color: #333; box-shadow: 0 10px 30px rgba(0,0,0,0.3); } `; }
@@ -8475,6 +8465,23 @@ self.addEventListener('fetch', e => { e.respondWith(caches.match(e.request).then
                 adsHTML = `<div id="video-ad-overlay" class="video-ad-overlay"><div class="video-box"><div style="font-size:36px;">🎬</div><div style="font-size:13px;letter-spacing:1px;text-transform:uppercase;">${adTitle}</div><div class="video-progress"><div id="video-pbar" class="video-progress-bar"></div></div><div class="video-ad-badge">${adBadge}</div></div><div class="video-timer-text" id="video-timer">Đang phát quảng cáo: <b id="video-timer-sec">${totalTime}</b>s</div><button id="video-skip-btn" class="video-btn" disabled onclick="parent.postMessage({type:'close-video-ad'}, '*')">${adsLocation === 'video-forced' ? 'Vui lòng xem hết...' : 'Bỏ qua sau ' + skipAfter + 's'}</button></div>`;
                 adsJS = `(function(){let t=${totalTime};let s=${skipAfter};const el=document.getElementById('video-timer-sec');const btn=document.getElementById('video-skip-btn');const pbar=document.getElementById('video-pbar');const total=t;const iv=setInterval(()=>{t--;const elapsed=total-t;if(pbar)pbar.style.width=Math.min(100,Math.round((elapsed/total)*100))+'%';if(el)el.textContent=t;if('${adsLocation}'==='video-skippable'){const left=Math.max(0,s-elapsed);if(left>0){if(btn)btn.textContent='Bỏ qua sau '+left+'s';}else{if(btn){btn.disabled=false;btn.textContent='⏩ Bỏ Qua Quảng Cáo';}}}if(t<=0){clearInterval(iv);if(btn){btn.disabled=false;btn.textContent='▶ Vào Xem Trang Web';}if('${adsLocation}'==='video-forced'){setTimeout(()=>{window.parent.postMessage({type:'close-video-ad'},'*');},600);}}},1000);})();`;
             }
+            return { adsStyle, adsHTML, adsJS };
+        }
+
+        function buildFullSource(targetPage = null) {
+            const target = targetPage || activePreviewPage;
+            const h = getCode(target, 'html') || '';
+            const c = getCode(target, 'css') || '';
+            const j = getCode(target, 'js') || '';
+
+            // ⚠️ Chống lỗi "cắt script": nếu code của bạn có chứa chuỗi thẻ đóng script (trong JS) hoặc thẻ đóng style (trong CSS)
+            // thì trình duyệt sẽ đóng thẻ sớm, phần còn lại biến thành chữ trên trang → hiện tượng
+            // "một số code chạy được, một số không chạy". Đổi thành dạng có dấu gạch chéo escaped là an toàn:
+            // trong chuỗi JS/CSS, "\/" có giá trị đúng bằng "/", nên code của bạn không bị đổi ý nghĩa.
+            const jsForBody = String(j).replace(/<\/(script)/gi, '<\\/$1');
+            const cssForHead = String(c).replace(/<\/(style)/gi, '<\\/$1');
+
+            const { adsStyle, adsHTML, adsJS } = buildAdsAssets();
 
             const consoleInterceptorScript = `<script>(function() { const origLog = console.log; const origErr = console.error; const origWarn = console.warn; console.log = function(...args) { window.parent.postMessage({ type: 'log', data: args.join(' ') }, '*'); origLog.apply(console, args); }; console.error = function(...args) { window.parent.postMessage({ type: 'error', data: args.join(' ') }, '*'); origErr.apply(console, args); }; console.warn = function(...args) { window.parent.postMessage({ type: 'warn', data: args.join(' ') }, '*'); origWarn.apply(console, args); }; window.onerror = function(m, s, l) { window.parent.postMessage({ type: 'error', data: m + " (Dòng " + l + ")" }, '*'); }; })();<\/script>`;
 
@@ -8528,12 +8535,90 @@ self.addEventListener('fetch', e => { e.respondWith(caches.match(e.request).then
             return `<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<style>\n${adsStyle}\n${cssForHead}\n</style>\n${consoleInterceptorScript}\n</head>\n<body>\n${finalBody}\n<script>\n${jsForBody}\n${adsJS}\n<\/script>\n</body>\n</html>`;
         }
 
+        // ====================================================================
+        // KHUNG XEM KẾT QUẢ — render bằng DOM, KHÔNG ghép code người dùng vào chuỗi HTML
+        // Nhờ vậy code dán vào được trình duyệt parse y như một trang bình thường:
+        // chuỗi thẻ đóng script / style trong code không cắt ngang được nữa,
+        // <head>, <title>, <meta> không bị mất, CSS và JS luôn vào đúng chỗ.
+        // ====================================================================
+        const PREVIEW_BRIDGE_JS = '(function(){var L=console.log,E=console.error,W=console.warn;function send(t,d){try{window.parent.postMessage({type:t,data:d},"*");}catch(e){}}function join(a){return Array.prototype.slice.call(a).join(" ");}console.log=function(){send("log",join(arguments));L.apply(console,arguments);};console.error=function(){send("error",join(arguments));E.apply(console,arguments);};console.warn=function(){send("warn",join(arguments));W.apply(console,arguments);};window.onerror=function(m,s,l){send("error",m+(l?" (Dòng "+l+")":""));};})();';
+
+        const PREVIEW_SHELL = '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="__cs_ads_style"></style></head><body></body></html>';
+
+        function renderPreviewIntoFrame(frame) {
+            const doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+            if (!doc || typeof doc.open !== 'function') return false;
+
+            const target = activePreviewPage;
+            const userHtml = getCode(target, 'html') || '';
+            const userCss = getCode(target, 'css') || '';
+            const userJs = getCode(target, 'js') || '';
+            const ads = buildAdsAssets();
+
+            // 1) Vỏ tài liệu sạch (chỉ do ứng dụng tạo ra, không trộn code người dùng)
+            doc.open();
+            doc.write(PREVIEW_SHELL);
+            doc.close();
+            if (!doc.body) return false;
+
+            // 2) Cầu nối console — cài TRƯỚC khi code người dùng chạy
+            const bridge = doc.createElement('script');
+            bridge.textContent = PREVIEW_BRIDGE_JS;
+            (doc.head || doc.documentElement).appendChild(bridge);
+
+            // 3) HTML người dùng: giao cho trình duyệt parse, không đi qua chuỗi template
+            try { doc.body.innerHTML = userHtml; } catch (e) { doc.body.textContent = userHtml; }
+
+            // 3a) Thẻ script nằm trong HTML vừa gán không tự chạy → tạo lại theo đúng thứ tự
+            Array.prototype.slice.call(doc.body.querySelectorAll('script')).forEach(function (old) {
+                const fresh = doc.createElement('script');
+                for (let i = 0; i < old.attributes.length; i++) fresh.setAttribute(old.attributes[i].name, old.attributes[i].value);
+                fresh.textContent = old.textContent;
+                if (old.parentNode) old.parentNode.replaceChild(fresh, old);
+            });
+
+            // 3b) Đưa các thẻ vốn thuộc <head> lên <head> như trình duyệt vẫn làm
+            ['title', 'meta', 'link', 'base'].forEach(function (tag) {
+                Array.prototype.slice.call(doc.body.querySelectorAll(tag)).forEach(function (el) {
+                    try { doc.head.appendChild(el); } catch (e) {}
+                });
+            });
+
+            // 4) CSS của người dùng: gán bằng textContent → không gì cắt ngang được
+            const cssText = ads.adsStyle + '\n' + userCss;
+            const slot = doc.getElementById('__cs_ads_style');
+            if (slot) slot.textContent = cssText;
+            else { const st = doc.createElement('style'); st.textContent = cssText; (doc.head || doc.documentElement).appendChild(st); }
+
+            // 5) Quảng cáo (nếu đang bật trong Cài đặt)
+            if (ads.adsHTML) {
+                const adHost = doc.createElement('div');
+                adHost.innerHTML = ads.adsHTML;
+                if (doc.body.firstChild) doc.body.insertBefore(adHost, doc.body.firstChild);
+                else doc.body.appendChild(adHost);
+            }
+
+            // 6) JS của người dùng: gán bằng textContent → không gì cắt ngang được
+            const userScript = doc.createElement('script');
+            userScript.textContent = userJs + '\n' + ads.adsJS;
+            doc.body.appendChild(userScript);
+
+            frame.onload = null;
+            return true;
+        }
+
         function runCode() {
             if (isAIResultEnabled) { runCodeWithAI(); return; }
             setAIResultBanner('');
-            const source = buildFullSource();
             const viewer = document.getElementById('viewer');
-            if (viewer && viewer.srcdoc !== source) viewer.srcdoc = source;
+            if (!viewer) return;
+            try {
+                if (renderPreviewIntoFrame(viewer)) return;
+            } catch (e) {
+                console.warn('Khung xem trước render bằng DOM thất bại, quay lại cách ghép chuỗi: ' + (e && e.message));
+            }
+            const source = buildFullSource();
+            if (viewer.srcdoc !== source) viewer.srcdoc = source;
         }
 
         const CONSOLE_MAX_LINES = 1500;
